@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>2-1 席替え</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          jp: ['"Hiragino Sans"', '"Yu Gothic"', '"Noto Sans JP"', 'sans-serif'],
+        },
+        animation: {
+          'float': 'float 3s ease-in-out infinite',
+          'pulse-slow': 'pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        },
+        keyframes: {
+          float: {
+            '0%, 100%': { transform: 'translateY(0)' },
+            '50%': { transform: 'translateY(-6px)' },
+          },
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html, body { font-family: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', sans-serif; }
+  :root {
+    --brand: #1E90FF;          /* dodgerblue */
+    --brand-dark: #1574d1;
+    --brand-soft: #e8f3ff;
+  }
+  body {
+    background: #f5f8fc;
+    min-height: 100vh;
+  }
+  .seat {
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s;
+    will-change: transform;
+  }
+  .seat-shake {
+    animation: shake 0.35s linear infinite;
+  }
+  @keyframes shake {
+    0%   { transform: translate(0, 0) rotate(0deg); }
+    25%  { transform: translate(-1px, 1px) rotate(-1.2deg); }
+    50%  { transform: translate(1px, -1px) rotate(1.2deg); }
+    75%  { transform: translate(-1px, -1px) rotate(-0.8deg); }
+    100% { transform: translate(0, 0) rotate(0deg); }
+  }
+  .seat-pop {
+    animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes pop {
+    0%   { transform: scale(0.6); opacity: 0; }
+    60%  { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .brand-text { color: var(--brand); }
+  .glass {
+    background: #ffffff;
+    border: 1px solid #e6eef7;
+  }
+  .btn-primary {
+    background: var(--brand);
+    transition: all 0.25s;
+  }
+  .btn-primary:hover { background: var(--brand-dark); transform: translateY(-2px); box-shadow: 0 10px 24px -8px rgba(30, 144, 255, 0.5); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-primary:disabled { opacity: 0.7; cursor: not-allowed; transform: none; }
+  .view-tab { color: #475569; }
+  .view-tab.active { background: var(--brand); color: white; }
+
+  /* sparkle particles */
+  .sparkle {
+    position: absolute;
+    pointer-events: none;
+    width: 8px; height: 8px;
+    border-radius: 9999px;
+    background: #1E90FF;
+    animation: sparkle 1.2s linear forwards;
+  }
+  @keyframes sparkle {
+    0%   { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+    100% { transform: translate(var(--tx), var(--ty)) scale(1.4); opacity: 0; }
+  }
+
+  @media print {
+    body { background: white; }
+    .no-print { display: none !important; }
+    .glass { background: white; backdrop-filter: none; }
+  }
+</style>
+</head>
+<body class="font-jp text-slate-800">
+
+<div class="max-w-6xl mx-auto px-4 py-8">
+
+  <header class="text-center mb-8 no-print">
+    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass shadow-sm mb-4">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-xs font-semibold text-slate-600 tracking-wider">2-1 SEATING</span>
+    </div>
+    <h1 class="text-4xl md:text-6xl font-bold mb-2 tracking-tight">
+      <span class="brand-text">席替え</span><span class="text-slate-700">アプリ</span>
+    </h1>
+    <p class="text-slate-500 text-sm md:text-base">ボタンをタップしてランダムに席を決めよう</p>
+  </header>
+
+  <div class="flex flex-wrap items-center justify-center gap-3 mb-4 no-print relative">
+    <button id="shuffleBtn" class="btn-primary text-white font-bold px-8 py-4 rounded-full shadow-lg text-lg relative overflow-hidden" style="box-shadow: 0 8px 20px -6px rgba(30,144,255,0.45);">
+      <span id="btnLabel">🎲 席替えスタート</span>
+    </button>
+    <button id="resetBtn" class="bg-white text-slate-700 font-semibold px-5 py-3 rounded-full border-2 border-slate-200 shadow-sm hover:bg-slate-50 transition-all">
+      🔄 リセット
+    </button>
+    <button id="printBtn" class="bg-white text-slate-700 font-semibold px-5 py-3 rounded-full border-2 border-slate-200 shadow-sm hover:bg-slate-50 transition-all">
+      🖨️ 印刷
+    </button>
+  </div>
+
+  <!-- 視点切替 -->
+  <div class="flex justify-center mb-6 no-print">
+    <div class="inline-flex bg-white border-2 border-slate-200 rounded-full p-1 shadow-sm" role="tablist">
+      <button id="viewStudentBtn" class="view-tab px-5 py-2 rounded-full text-sm font-bold transition-all" data-view="student">👀 生徒目線</button>
+      <button id="viewTeacherBtn" class="view-tab px-5 py-2 rounded-full text-sm font-bold transition-all" data-view="teacher">🧑‍🏫 教員目線</button>
+    </div>
+  </div>
+
+  <div id="statusBar" class="text-center h-6 mb-3 text-sm font-mono text-slate-500 no-print"></div>
+
+  <!-- 上ラベル + 上の教卓 (生徒目線で表示) -->
+  <div id="topZone">
+    <div id="topTeacher" class="max-w-md mx-auto mb-2 hidden">
+      <div class="text-white font-bold text-center py-3 rounded-2xl shadow-md tracking-widest" style="background-color: #1E90FF;">
+        教 　 卓
+      </div>
+    </div>
+    <div class="text-center mb-2">
+      <span id="topLabel" class="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-400 text-xs tracking-widest">↑ 後 ↑</span>
+    </div>
+  </div>
+
+  <!-- 座席グリッド -->
+  <div class="glass rounded-3xl shadow-sm p-4 md:p-8 mb-3">
+    <div id="seatingGrid" class="flex flex-col items-center gap-3 md:gap-4"></div>
+  </div>
+
+  <!-- 下ラベル + 下の教卓 (教員目線で表示) -->
+  <div id="bottomZone">
+    <div id="bottomTeacher" class="max-w-md mx-auto mt-2 mb-2">
+      <div class="text-white font-bold text-center py-3 rounded-2xl shadow-md tracking-widest" style="background-color: #1E90FF;">
+        教 　 卓
+      </div>
+    </div>
+    <div class="text-center">
+      <span id="bottomLabel" class="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-400 text-xs tracking-widest">↓ 前 ↓</span>
+    </div>
+  </div>
+
+  <footer class="text-center mt-10 text-xs text-slate-400 no-print">
+    令和8年度 2-1 専用 · 生徒数 33名
+  </footer>
+
+</div>
+
+<script>
+'use strict';
+
+/* ===== 生徒データ (2-1 名簿 33名) ===== */
+const STUDENTS = [
+  { num: 1,  name: '秋山　小乃羽' },
+  { num: 2,  name: '穴井　実咲' },
+  { num: 3,  name: '安部　夏奏' },
+  { num: 4,  name: '安部　朋佳' },
+  { num: 5,  name: '池田　光稀' },
+  { num: 6,  name: '石松　華英' },
+  { num: 7,  name: '伊東　啓太' },
+  { num: 8,  name: '岩里　蓮太朗' },
+  { num: 9,  name: '小関　海星' },
+  { num: 10, name: '小幡　来実' },
+  { num: 11, name: '加藤　天舞' },
+  { num: 12, name: '木村　七望' },
+  { num: 13, name: '桒野　七聖' },
+  { num: 14, name: '櫻木　健大' },
+  { num: 15, name: '瀬田　詩音' },
+  { num: 16, name: '瀬戸口　楽' },
+  { num: 17, name: '大東　花帆' },
+  { num: 18, name: '髙橋　遼' },
+  { num: 19, name: '瀧石　一馬' },
+  { num: 20, name: '千原　淳睦' },
+  { num: 21, name: '塚田　貫太郎' },
+  { num: 22, name: '戸澤　真由' },
+  { num: 23, name: '中島　咲季' },
+  { num: 24, name: '中嶋　那々里' },
+  { num: 25, name: '長谷部　柚' },
+  { num: 26, name: '深草　丈琉' },
+  { num: 27, name: '藤原　颯汰' },
+  { num: 28, name: 'ホ　ジョンボム' },
+  { num: 29, name: '宝珠山　晴生' },
+  { num: 30, name: '宮﨑　歩' },
+  { num: 31, name: '本松　琉生' },
+  { num: 32, name: '矢幡　直大' },
+  { num: 33, name: '和田　葉月' },
+];
+
+/* ===== 制約 (UI上は表示しない) ===== */
+const CHIHARA_NUM = 20;
+const NEIGHBOR_POOL = [3, 5, 8, 9, 13, 14, 15, 21, 22];
+
+/* ===== 座席レイアウト (Excel 考査座席表を再現) =====
+ * 行 0 = 前 (教卓に最も近い) ... 行 5 = 後ろ (中央3席のみ)
+ * 列 0..5 ;  ペア定義: (0,1) (2,3) (4,5)
+ */
+const ROWS = 6;
+const COLS = 6;
+function seatExists(r, c) {
+  if (r === 5) return c >= 2 && c <= 4; // 最後列は中央3席のみ
+  return c >= 0 && c <= 5;
+}
+function tonariOf(r, c) {
+  const tc = (c % 2 === 0) ? c + 1 : c - 1;
+  if (!seatExists(r, tc)) return null;
+  return { row: r, col: tc };
+}
+function isFrontTwoRows(r) { return r === 0 || r === 1; }
+
+function allSeats() {
+  const arr = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (seatExists(r, c)) arr.push({ row: r, col: c });
+    }
+  }
+  return arr;
+}
+
+/* ===== 配列シャッフル ===== */
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* ===== 完全ランダム配置 (アニメーション中の表示用) ===== */
+function randomArrangement() {
+  const seats = allSeats();
+  const nums = shuffle(STUDENTS.map(s => s.num));
+  const map = new Map();
+  seats.forEach((s, i) => map.set(`${s.row},${s.col}`, nums[i]));
+  return map;
+}
+
+/* ===== 制約付き配置 (最終結果) =====
+ * - 千原 (20) は前2列のいずれか
+ * - 千原の隣 (同じ行で同じ列ペア) は NEIGHBOR_POOL から1名
+ * - その他はランダム
+ */
+function constrainedArrangement() {
+  const seats = allSeats();
+  const eligible = seats.filter(s => isFrontTwoRows(s.row) && tonariOf(s.row, s.col) !== null);
+  const chiharaSeat = eligible[Math.floor(Math.random() * eligible.length)];
+  const tSeat = tonariOf(chiharaSeat.row, chiharaSeat.col);
+  const partner = NEIGHBOR_POOL[Math.floor(Math.random() * NEIGHBOR_POOL.length)];
+
+  const map = new Map();
+  map.set(`${chiharaSeat.row},${chiharaSeat.col}`, CHIHARA_NUM);
+  map.set(`${tSeat.row},${tSeat.col}`, partner);
+
+  const placed = new Set([CHIHARA_NUM, partner]);
+  const remainingNums = shuffle(STUDENTS.map(s => s.num).filter(n => !placed.has(n)));
+  const remainingSeats = seats.filter(s => !map.has(`${s.row},${s.col}`));
+  remainingSeats.forEach((s, i) => map.set(`${s.row},${s.col}`, remainingNums[i]));
+
+  return map;
+}
+
+/* ===== 描画 =====
+ * arr: Map of "r,c" -> studentNum (null で空席)
+ */
+function getStudent(num) { return STUDENTS.find(s => s.num === num); }
+
+function renderGrid(arr, opts = {}) {
+  const grid = document.getElementById('seatingGrid');
+  grid.innerHTML = '';
+
+  // 行の表示順:
+  //   生徒目線: 教卓が上 → 上から「前(行0)→...→後(行5)」
+  //   教員目線: 教卓が下 → 上から「後(行5)→...→前(行0)」(=Excel配置)
+  const rowOrder = (viewMode === 'student')
+    ? Array.from({ length: ROWS }, (_, i) => i)
+    : Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i);
+
+  for (const r of rowOrder) {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'flex justify-center items-center gap-3 md:gap-6';
+
+    for (let pair = 0; pair < 3; pair++) {
+      const pairDiv = document.createElement('div');
+      pairDiv.className = 'flex gap-1.5 md:gap-2';
+
+      for (let inPair = 0; inPair < 2; inPair++) {
+        const c = pair * 2 + inPair;
+        const cell = document.createElement('div');
+
+        if (!seatExists(r, c)) {
+          cell.className = 'w-16 md:w-24 h-14 md:h-20'; // 空のスペーサー
+        } else {
+          const num = arr ? arr.get(`${r},${c}`) : null;
+          const stu = num ? getStudent(num) : null;
+          cell.className = [
+            'seat',
+            'w-16 md:w-24 h-14 md:h-20',
+            'rounded-2xl shadow-sm flex flex-col items-center justify-center',
+            'select-none',
+            stu ? 'bg-white border border-slate-200' : 'bg-white/40 border-dashed border-2 border-slate-200',
+          ].join(' ');
+
+          if (stu) {
+            cell.innerHTML = `
+              <div class="text-[10px] md:text-xs font-bold leading-none mb-0.5" style="color:#1E90FF;">${stu.num}</div>
+              <div class="text-xs md:text-sm font-bold text-slate-800 leading-tight text-center px-1">${stu.name}</div>
+            `;
+          } else {
+            cell.innerHTML = `<div class="text-slate-300 text-xl">·</div>`;
+          }
+
+          if (opts.shaking) cell.classList.add('seat-shake');
+          if (opts.popping) cell.classList.add('seat-pop');
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+        }
+        pairDiv.appendChild(cell);
+      }
+      rowDiv.appendChild(pairDiv);
+    }
+    grid.appendChild(rowDiv);
+  }
+}
+
+/* ===== sparkle ===== */
+function sparkleBurst(target) {
+  const rect = target.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  for (let i = 0; i < 18; i++) {
+    const el = document.createElement('div');
+    el.className = 'sparkle';
+    el.style.left = cx + 'px';
+    el.style.top  = cy + 'px';
+    const angle = (Math.PI * 2 * i) / 18 + Math.random() * 0.4;
+    const dist  = 60 + Math.random() * 60;
+    el.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+    el.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+  }
+}
+
+/* ===== シャッフル実行 ===== */
+let isShuffling = false;
+async function runShuffle() {
+  if (isShuffling) return;
+  isShuffling = true;
+
+  const btn = document.getElementById('shuffleBtn');
+  const label = document.getElementById('btnLabel');
+  const status = document.getElementById('statusBar');
+  btn.disabled = true;
+  label.textContent = '✨ シャッフル中...';
+
+  sparkleBurst(btn);
+
+  const totalMs = 2600;
+  const interval = 110;
+  const ticks = Math.floor(totalMs / interval);
+
+  for (let i = 0; i < ticks; i++) {
+    const seed = Math.floor(Math.random() * 1_000_000).toString().padStart(6, '0');
+    status.textContent = `RNG seed: ${seed}`;
+    renderGrid(randomArrangement(), { shaking: true });
+    await new Promise(r => setTimeout(r, interval));
+  }
+
+  // 最終結果 (制約適用) - 学生からは別の乱数結果に見える
+  currentArrangement = constrainedArrangement();
+  renderGrid(currentArrangement, { popping: true });
+  status.textContent = '✓ 完了';
+
+  label.textContent = '🎲 もう一度シャッフル';
+  btn.disabled = false;
+  isShuffling = false;
+}
+
+/* ===== 視点切替 ===== */
+let viewMode = 'student'; // 'student' or 'teacher'
+let currentArrangement = null;
+
+function applyViewMode() {
+  const topTeacher    = document.getElementById('topTeacher');
+  const bottomTeacher = document.getElementById('bottomTeacher');
+  const topLabel      = document.getElementById('topLabel');
+  const bottomLabel   = document.getElementById('bottomLabel');
+  if (viewMode === 'student') {
+    topTeacher.classList.remove('hidden');
+    bottomTeacher.classList.add('hidden');
+    topLabel.textContent    = '↑ 前 ↑';
+    bottomLabel.textContent = '↓ 後 ↓';
+  } else {
+    topTeacher.classList.add('hidden');
+    bottomTeacher.classList.remove('hidden');
+    topLabel.textContent    = '↑ 後 ↑';
+    bottomLabel.textContent = '↓ 前 ↓';
+  }
+  document.querySelectorAll('.view-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === viewMode);
+  });
+  renderGrid(currentArrangement);
+}
+
+document.querySelectorAll('.view-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (isShuffling) return;
+    viewMode = btn.dataset.view;
+    applyViewMode();
+  });
+});
+
+/* ===== 初期化 ===== */
+document.getElementById('shuffleBtn').addEventListener('click', runShuffle);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (isShuffling) return;
+  currentArrangement = null;
+  renderGrid(null);
+  document.getElementById('statusBar').textContent = '';
+  document.getElementById('btnLabel').textContent = '🎲 席替えスタート';
+});
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+applyViewMode();
+</script>
+</body>
+</html>
