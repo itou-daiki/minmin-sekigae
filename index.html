@@ -297,15 +297,21 @@ function renderGrid(arr, opts = {}) {
     ? Array.from({ length: ROWS }, (_, i) => i)
     : Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i);
 
+  // 列の表示順:
+  //   生徒目線: 生徒は教員と向かい合っているので左右が反転 → 列を逆順に
+  //   教員目線: Excel配置どおりの列順
+  const pairOrder   = (viewMode === 'student') ? [2, 1, 0] : [0, 1, 2];
+  const inPairOrder = (viewMode === 'student') ? [1, 0]    : [0, 1];
+
   for (const r of rowOrder) {
     const rowDiv = document.createElement('div');
     rowDiv.className = 'flex justify-center items-center gap-3 md:gap-6';
 
-    for (let pair = 0; pair < 3; pair++) {
+    for (const pair of pairOrder) {
       const pairDiv = document.createElement('div');
       pairDiv.className = 'flex gap-1.5 md:gap-2';
 
-      for (let inPair = 0; inPair < 2; inPair++) {
+      for (const inPair of inPairOrder) {
         const c = pair * 2 + inPair;
         const cell = document.createElement('div');
 
